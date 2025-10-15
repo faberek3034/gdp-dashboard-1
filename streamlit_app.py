@@ -1,16 +1,42 @@
 import streamlit as st
 import pandas as pd
 import math
+import os
 from pathlib import Path
+from dotenv import load_dotenv
+import openai
+
+# Load environment variables
+load_dotenv()
+
+# Configure OpenAI
+openai.api_key = os.getenv("OPENAI_API_KEY")
+CHATGPT_EMAIL = os.getenv("CHATGPT_EMAIL", "fabiberghold3@gmail.com")
 
 # Set the title and favicon that appear in the Browser's tab bar.
 st.set_page_config(
-    page_title='GDP dashboard',
+    page_title='GDP Dashboard with ChatGPT',
     page_icon=':earth_americas:', # This is an emoji shortcode. Could be a URL too.
 )
 
 # -----------------------------------------------------------------------------
 # Declare some useful functions.
+
+def chat_with_gpt(prompt, email=CHATGPT_EMAIL):
+    """Send a prompt to ChatGPT and return the response."""
+    try:
+        response = openai.ChatCompletion.create(
+            model="gpt-3.5-turbo",
+            messages=[
+                {"role": "system", "content": f"You are a helpful assistant. User email: {email}"},
+                {"role": "user", "content": prompt}
+            ],
+            max_tokens=500,
+            temperature=0.7
+        )
+        return response.choices[0].message.content
+    except Exception as e:
+        return f"Error connecting to ChatGPT: {str(e)}"
 
 @st.cache_data
 def get_gdp_data():
@@ -64,11 +90,13 @@ gdp_df = get_gdp_data()
 
 # Set the title that appears at the top of the page.
 '''
-# :earth_americas: GDP dashboard
+# :earth_americas: GDP Dashboard with ChatGPT
 
-Browse GDP data from the [World Bank Open Data](https://data.worldbank.org/) website. As you'll
+Browse GDP data from the [World Bank Open Data](https://data.worldbank.org/) website and chat with ChatGPT about the data. As you'll
 notice, the data only goes to 2022 right now, and datapoints for certain years are often missing.
 But it's otherwise a great (and did I mention _free_?) source of data.
+
+**ChatGPT Email:** fabiberghold3@gmail.com
 '''
 
 # Add some spacing
@@ -149,3 +177,38 @@ for i, country in enumerate(selected_countries):
             delta=growth,
             delta_color=delta_color
         )
+
+# -----------------------------------------------------------------------------
+# ChatGPT Integration
+
+st.header('🤖 ChatGPT Assistant', divider='gray')
+
+# Display current email configuration
+st.info(f"**Configured Email:** {CHATGPT_EMAIL}")
+
+# Chat interface
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+
+# Display chat history
+for message in st.session_state.messages:
+    with st.chat_message(message["role"]):
+        st.markdown(message["content"])
+
+# Chat input
+if prompt := st.chat_input("Ask ChatGPT about the GDP data or anything else..."):
+    # Add user message to chat history
+    st.session_state.messages.append({"role": "user", "content": prompt})
+    
+    # Display user message
+    with st.chat_message("user"):
+        st.markdown(prompt)
+    
+    # Get ChatGPT response
+    with st.chat_message("assistant"):
+        with st.spinner("Thinking..."):
+            response = chat_with_gpt(prompt)
+            st.markdown(response)
+    
+    # Add assistant response to chat history
+    st.session_state.messages.append({"role": "assistant", "content": response})
